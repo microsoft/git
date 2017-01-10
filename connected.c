@@ -148,7 +148,10 @@ int check_connected(struct repository *repo,
 	 * in the fetch but not pull down commits, trees, or blobs via
 	 * upload pack.
 	 */
-	if (gvfs_config_is_set(the_repository, GVFS_FETCH_SKIP_REACHABILITY_AND_UPLOADPACK))
+	if (gvfs_config_is_set(repo,
+			       GVFS_FETCH_SKIP_REACHABILITY_AND_UPLOADPACK))
+		return 0;
+	if (gvfs_virtualize_objects(repo))
 		return 0;
 
 	if (!opt)
