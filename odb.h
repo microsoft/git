@@ -805,4 +805,6 @@ int odb_generate_pack(struct object_database *odb,
  */
 int odb_pack_generator_finish(struct odb_pack_generator *generator);
 
+int read_object_process(struct repository *r, const struct object_id *oid);
+
 #endif /* ODB_H */
