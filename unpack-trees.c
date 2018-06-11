@@ -2,6 +2,7 @@
 
 #include "git-compat-util.h"
 #include "advice.h"
+#include "config.h"
 #include "gvfs.h"
 #include "virtualfilesystem.h"
 #include "strvec.h"
@@ -1763,7 +1764,7 @@ static int clear_ce_flags_1(struct index_state *istate,
 		}
 
 		/* if it's not in the virtual file system, exit early */
-		if (core_virtualfilesystem) {
+		if (repo_config_get_virtualfilesystem(istate->repo)) {
 			if (is_included_in_virtualfilesystem(ce->name, ce->ce_namelen) > 0)
 				ce->ce_flags &= ~clear_mask;
 			cache++;
@@ -1999,7 +2000,7 @@ int unpack_trees(unsigned len, struct tree_desc *t, struct unpack_trees_options 
 	if (!o->skip_sparse_checkout) {
 		memset(&pl, 0, sizeof(pl));
 		free_pattern_list = 1;
-		if (core_virtualfilesystem)
+		if (repo_config_get_virtualfilesystem(repo))
 			o->internal.pl = &pl;
 		else
 			populate_from_existing_patterns(o, &pl);
