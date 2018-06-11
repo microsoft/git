@@ -586,13 +586,16 @@ out:
 
 static int odb_source_files_freshen_object(struct odb_source *source,
 					   const struct object_id *oid,
-					   const time_t *mtime)
+					   const time_t *mtime,
+					   int skip_virtualized_objects)
 {
 	struct odb_source_files *files = odb_source_files_downcast(source);
 
 	for (struct odb_files_dir *dir = files->dirs; dir; dir = dir->next)
-		if (odb_source_freshen_object(&dir->packed->base, oid, mtime) ||
-		    odb_source_freshen_object(&dir->loose->base, oid, mtime))
+		if (odb_source_freshen_object(&dir->packed->base, oid, mtime,
+					      skip_virtualized_objects) ||
+		    odb_source_freshen_object(&dir->loose->base, oid, mtime,
+					      skip_virtualized_objects))
 			return 1;
 
 	return 0;
