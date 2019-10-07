@@ -1,5 +1,6 @@
 #define USE_THE_REPOSITORY_VARIABLE
 #include "git-compat-util.h"
+#include "environment.h"
 #include "gvfs-helper-client.h"
 #include "hex.h"
 #include "object-file.h"
@@ -184,14 +185,31 @@ static int gh_client__get__receive_response(
 	return err;
 }
 
+/*
+ * Select the preferred ODB for fetching missing objects.
+ * This should be the alternate with the same directory
+ * name as set in `gvfs.sharedCache`.
+ *
+ * Fallback to .git/objects if necessary.
+ */
 static void gh_client__choose_odb(void)
 {
+	struct odb_files_dir *dir;
+
 	if (gh_client__chosen_odb)
 		return;
 
 	odb_prepare(the_repository->objects, ODB_PREPARE_FLUSH_CACHES);
 	gh_client__chosen_odb =
 		odb_source_files_downcast(the_repository->objects->source)->dirs;
+
+	if (!gvfs_shared_cache_pathname.len)
+		return;
+
+	dir = odb_source_files_find_dir(the_repository->objects,
+					gvfs_shared_cache_pathname.buf);
+	if (dir)
+		gh_client__chosen_odb = dir;
 }
 
 static int gh_client__get(enum gh_client__created *p_ghc)
