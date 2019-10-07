@@ -106,4 +106,11 @@ static inline struct odb_source_files *odb_source_files_downcast(struct odb_sour
  */
 struct odb_files_dir *odb_source_files_find_dir(struct object_database *odb, const char *obj_dir);
 
+/*
+ * Create the shared-cache directory if necessary and add it to this source's
+ * list of alternate object directories. Returns the directory or NULL.
+ */
+struct odb_files_dir *odb_source_files_add_shared_cache(struct object_database *odb,
+							const char *path);
+
 #endif
