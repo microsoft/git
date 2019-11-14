@@ -50,6 +50,32 @@ test_expect_success 'count-objects shows the alternates' '
 	test_cmp expect actual.alternates
 '
 
+test_expect_success 'shared cache is created and added as an alternate' '
+	test_when_finished "rm -rf shared-cache" &&
+	cache="$(pwd)/shared-cache/objects" &&
+	git -C C -c gvfs.sharedcache="$cache" count-objects -v >actual &&
+	test_path_is_dir shared-cache/objects/pack &&
+	grep ^alternate: actual >actual.alternates &&
+	test_grep -Fqx "alternate: $cache" actual.alternates
+'
+
+test_expect_success 'shared cache alternate is created before it is read' '
+	test_when_finished "rm -rf shared-cache shared-cache-client" &&
+	cache="$(pwd)/shared-cache/objects" &&
+	test_create_repo shared-cache-client &&
+	echo "$cache" >shared-cache-client/.git/objects/info/alternates &&
+	git -C shared-cache-client -c gvfs.sharedcache="$cache" \
+		count-objects -v >actual 2>err &&
+	test_must_be_empty err &&
+	test_path_is_dir shared-cache/objects/pack &&
+	grep ^alternate: actual >actual.alternates &&
+	test_grep -Fqx "alternate: $cache" actual.alternates
+'
+
+test_expect_success 'valueless shared cache setting is ignored' '
+	git -C C -c gvfs.sharedcache rev-parse --git-dir
+'
+
 # Note: These tests depend on the hard-coded value of 5 as the maximum depth
 # we will follow recursion. We start the depth at 0 and count links, not
 # repositories. This means that in a chain like:
