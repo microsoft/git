@@ -7,6 +7,7 @@
 #include "gettext.h"
 #include "gvfs.h"
 #include "hashmap.h"
+#include "gvfs-helper-client.h"
 #include "hex.h"
 #include "hook.h"
 #include "lockfile.h"
@@ -453,11 +454,13 @@ static enum odb_read_status do_oid_object_info_extended(struct object_database *
 							const struct object_id *oid,
 							struct object_info *oi, unsigned flags)
 {
+	extern int core_use_gvfs_helper;
 	struct strbuf corrupt_err = STRBUF_INIT;
 	const struct object_id *real = oid;
 	enum odb_read_status ret;
 	bool corrupt = false;
 	int tried_hook = 0;
+	int tried_gvfs_helper = 0;
 
 	if (flags & OBJECT_INFO_LOOKUP_REPLACE)
 		real = lookup_replace_object(odb->repo, oid);
@@ -473,7 +476,19 @@ retry:
 					  corrupt_err.len ? NULL : &corrupt_err);
 	if (ret < 0 && ret != ODB_READ_NOT_FOUND)
 		corrupt = true;
+
+	if (ret < 0 && core_use_gvfs_helper && !tried_gvfs_helper &&
+	    !(flags & OBJECT_INFO_SKIP_FETCH_OBJECT)) {
+		enum gh_client__created ghc;
+
+		gh_client__get_immediate(real, &ghc);
+		tried_gvfs_helper = 1;
+		if (ghc != GHC__CREATED__NOTHING)
+			goto retry;
+	}
+
 	if (ret < 0 && !(flags & OBJECT_INFO_QUICK) &&
+	    !(flags & OBJECT_INFO_SKIP_FETCH_OBJECT) &&
 	    gvfs_virtualize_objects(odb->repo) && !tried_hook) {
 		tried_hook = 1;
 		if (!read_object_process(odb->repo, oid))

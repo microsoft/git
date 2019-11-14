@@ -845,8 +845,7 @@ test_expect_success 'promisor.quiet from submodule repo is honored' '
 	# grep descends into the submodule and triggers a lazy fetch for the
 	# missing blob; verify the fetch subprocess carries --quiet.
 	GIT_TRACE2_EVENT="$(pwd)/pc-quiet-trace" \
-		git -C super-work grep --cached --recurse-submodules "world" \
-		2>/dev/null &&
+		git -C super-work grep --cached --recurse-submodules "world" &&
 	grep negotiationAlgorithm pc-quiet-trace | grep -e --quiet
 '
 
