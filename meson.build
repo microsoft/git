@@ -387,6 +387,7 @@ libgit_sources = [
   'graph.c',
   'grep.c',
   'gvfs.c',
+  'gvfs-helper-client.c',
   'hash-lookup.c',
   'hash.c',
   'hashmap.c',
@@ -1971,6 +1972,13 @@ if curl.found()
     )
   endif
 
+  test_dependencies += executable('git-gvfs-helper',
+    sources: 'gvfs-helper.c',
+    dependencies: [libgit_curl],
+    install: true,
+    install_dir: get_option('libexecdir') / 'git-core',
+  )
+
   foreach alias : [ 'git-remote-https', 'git-remote-ftp', 'git-remote-ftps' ]
     test_dependencies += executable(alias,
       objects: git_remote_http.extract_all_objects(recursive: false),
@@ -2005,6 +2013,7 @@ endforeach
 
 foreach symlink : [
   'git',
+  'git-gvfs-helper',
   'git-receive-pack',
   'git-shell',
   'git-upload-archive',
