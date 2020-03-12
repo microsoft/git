@@ -1262,6 +1262,13 @@ static int store_updated_refs(struct display_state *display_state,
 
 		opt.exclude_hidden_refs_section = "fetch";
 		rm = ref_map;
+
+		/*
+		 * Before checking connectivity, be really sure we have the
+		 * latest pack-files loaded into memory.
+		 */
+		odb_reprepare(the_repository->objects);
+
 		if (check_connected(the_repository, iterate_ref_map,
 				    &rm, &opt)) {
 			rc = error(_("%s did not send all necessary objects"),
