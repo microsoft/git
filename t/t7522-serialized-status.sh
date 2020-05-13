@@ -442,4 +442,29 @@ test_expect_success 'ensure deserialize -v does not crash' '
 	test_grep -q "deserialize/reject:args/verbose" verbose_test.log_v
 '
 
+test_expect_success 'fallback when implicit' '
+	git init -b main implicit_fallback_test &&
+	git -C implicit_fallback_test -c status.deserializepath=foobar status
+'
+
+test_expect_success 'fallback when explicit' '
+	git init -b main explicit_fallback_test &&
+	git -C explicit_fallback_test status --deserialize=foobar
+'
+
+test_expect_success 'deserialize from stdin' '
+	git init -b main stdin_test &&
+	touch stdin_test/tracked &&
+	git -C stdin_test add tracked &&
+	git -C stdin_test status --porcelain=v2 >expect &&
+	git -C stdin_test status --serialize >serialized_status.dat &&
+	touch stdin_test/new-file &&
+	# A fresh status can update the index and invalidate the cache.
+	git -C stdin_test status --porcelain=v2 --deserialize \
+		<serialized_status.dat >actual &&
+	test_cmp expect actual &&
+	git -C stdin_test status --porcelain=v2 >fresh &&
+	test_grep "^? new-file$" fresh
+'
+
 test_done
