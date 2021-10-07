@@ -308,10 +308,12 @@ test_expect_success 'proper error on directory "files"' '
 '
 
 test_expect_success POSIXPERM,SANITY 'proper error on non-accessible files' '
-	chmod -r .git/config &&
-	test_when_finished "chmod +r .git/config" &&
-	echo "Error (-1) reading configuration file .git/config." >expect &&
-	test_expect_code 2 test-tool config configset_get_value foo.bar .git/config 2>output &&
+	cp .git/config unreadable &&
+	test_when_finished "chmod +r unreadable" &&
+	chmod -r unreadable &&
+	echo "Error (-1) reading configuration file unreadable." >expect &&
+	test_expect_code 2 test-tool config configset_get_value foo.bar \
+		unreadable 2>output &&
 	test_grep "^warning:" output &&
 	grep "^Error" output >actual &&
 	test_cmp expect actual
