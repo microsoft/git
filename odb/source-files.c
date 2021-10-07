@@ -395,10 +395,81 @@ static void add_alternate_recursively(struct odb_source_files *files,
 	strvec_clear(&alternates);
 }
 
+static struct odb_files_dir *find_dir_in_files(struct odb_source_files *files,
+					       const char *obj_dir);
+
+static int ensure_shared_cache_directory(struct object_database *odb,
+					 const char *path)
+{
+	extern struct strbuf gvfs_shared_cache_pathname;
+	struct strbuf pack_foo = STRBUF_INIT;
+	enum scld_error scld;
+
+	strbuf_addf(&pack_foo, "%s/pack/foo", path);
+	scld = safe_create_leading_directories(odb->repo, pack_foo.buf);
+	if (scld != SCLD_OK && scld != SCLD_EXISTS) {
+		error_errno(_("could not create shared-cache ODB '%s'"), path);
+		strbuf_release(&pack_foo);
+		if (gvfs_shared_cache_pathname.len &&
+		    !strcmp(path, gvfs_shared_cache_pathname.buf))
+			strbuf_release(&gvfs_shared_cache_pathname);
+		return 0;
+	}
+	strbuf_release(&pack_foo);
+
+	return 1;
+}
+
+static struct odb_files_dir *add_shared_cache(struct odb_source_files *files,
+					      const char *path)
+{
+	extern struct strbuf gvfs_shared_cache_pathname;
+	struct odb_files_dir *dir;
+
+	dir = find_dir_in_files(files, path);
+	if (!dir) {
+		add_alternate_recursively(files, path, 0);
+		dir = find_dir_in_files(files, path);
+	}
+	if (!dir) {
+		error(_("could not add shared-cache ODB '%s'"), path);
+		if (gvfs_shared_cache_pathname.len &&
+		    !strcmp(path, gvfs_shared_cache_pathname.buf))
+			strbuf_release(&gvfs_shared_cache_pathname);
+	}
+
+	return dir;
+}
+
+struct odb_files_dir *odb_source_files_add_shared_cache(struct object_database *odb,
+							const char *path)
+{
+	if (!ensure_shared_cache_directory(odb, path))
+		return NULL;
+
+	return add_shared_cache(odb_source_files_downcast(odb->source), path);
+}
+
 static void prepare_alternates(struct odb_source_files *files,
 			       const char *alternate_db)
 {
+	const char *shared_cache_path;
+	struct strbuf shared_cache = STRBUF_INIT;
+	int shared_cache_ready = 0;
 	struct strvec alternates = STRVEC_INIT;
+
+	if (!repo_config_get_value(files->base.odb->repo,
+				   "gvfs.sharedcache",
+				   &shared_cache_path) &&
+	    shared_cache_path && *shared_cache_path) {
+		strbuf_addstr(&shared_cache, shared_cache_path);
+		if (strbuf_normalize_path(&shared_cache) >= 0) {
+			strbuf_trim_trailing_dir_sep(&shared_cache);
+			shared_cache_ready =
+				ensure_shared_cache_directory(files->base.odb,
+							      shared_cache.buf);
+		}
+	}
 
 	parse_alternates(alternate_db, PATH_SEP, NULL, &alternates);
 	read_alternates(files->base.path, &alternates,
@@ -407,7 +478,11 @@ static void prepare_alternates(struct odb_source_files *files,
 	for (size_t i = 0; i < alternates.nr; i++)
 		add_alternate_recursively(files, alternates.v[i], 0);
 
+	if (shared_cache_ready)
+		add_shared_cache(files, shared_cache.buf);
+
 	strvec_clear(&alternates);
+	strbuf_release(&shared_cache);
 }
 
 static void odb_source_files_prepare(struct odb_source *source,
@@ -586,13 +661,16 @@ out:
 
 static int odb_source_files_freshen_object(struct odb_source *source,
 					   const struct object_id *oid,
-					   const time_t *mtime)
+					   const time_t *mtime,
+					   int skip_virtualized_objects)
 {
 	struct odb_source_files *files = odb_source_files_downcast(source);
 
 	for (struct odb_files_dir *dir = files->dirs; dir; dir = dir->next)
-		if (odb_source_freshen_object(&dir->packed->base, oid, mtime) ||
-		    odb_source_freshen_object(&dir->loose->base, oid, mtime))
+		if (odb_source_freshen_object(&dir->packed->base, oid, mtime,
+					      skip_virtualized_objects) ||
+		    odb_source_freshen_object(&dir->loose->base, oid, mtime,
+					      skip_virtualized_objects))
 			return 1;
 
 	return 0;
@@ -1273,9 +1351,9 @@ static int odb_source_files_fsck(struct odb_source *source,
 	return ret;
 }
 
-struct odb_files_dir *odb_source_files_find_dir(struct object_database *odb, const char *obj_dir)
+static struct odb_files_dir *find_dir_in_files(struct odb_source_files *files,
+					       const char *obj_dir)
 {
-	struct odb_source_files *files = odb_source_files_downcast(odb->source);
 	char *obj_dir_real = real_pathdup(obj_dir, 1);
 	struct strbuf odb_path_real = STRBUF_INIT;
 	struct odb_files_dir *dir;
@@ -1289,6 +1367,12 @@ struct odb_files_dir *odb_source_files_find_dir(struct object_database *odb, con
 	free(obj_dir_real);
 	strbuf_release(&odb_path_real);
 	return dir;
+}
+
+struct odb_files_dir *odb_source_files_find_dir(struct object_database *odb,
+						const char *obj_dir)
+{
+	return find_dir_in_files(odb_source_files_downcast(odb->source), obj_dir);
 }
 
 struct odb_source_files *odb_source_files_new(struct object_database *odb,
