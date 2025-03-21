@@ -2595,6 +2595,7 @@ int commit_graph_write(struct repository *r,
 
 	g = prepare_commit_graph(ctx.r);
 	for (struct commit_graph *chain = g; chain; chain = chain->base_graph)
+		/* Intentional: codeql[cpp/stack-address-escape] */
 		chain->topo_levels = &topo_levels;
 
 	if (opts->flags & COMMIT_GRAPH_WRITE_BLOOM_FILTERS)
