@@ -1357,9 +1357,7 @@ static int option_parse_shared_cache_directory(const struct option *opt,
 
 		strbuf_release(&buf_arg);
 		return 0;
-	}
-
-	else {
+	} else {
 		/*
 		 * The requested shared-cache is different from the one
 		 * we inherited.  Replace the inherited value with this
