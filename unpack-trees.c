@@ -2781,10 +2781,10 @@ static int deleted_entry(const struct cache_entry *ce,
 		if (verify_absent(ce, ERROR_WOULD_LOSE_UNTRACKED_REMOVED, o))
 			return -1;
 		return 0;
-	} else if (core_virtualfilesystem &&
+	} else if (repo_config_get_virtualfilesystem(unpack_repo(NULL, o)) &&
 		   old->ce_flags & CE_NEW_SKIP_WORKTREE) {
 		/*
-		 * When core_virtualfilesystem is set, 'ce' may be a tree
+		 * When the virtual filesystem is active, 'ce' may be a tree
 		 * entry from traverse_trees() that lacks CE_NEW_SKIP_WORKTREE
 		 * (only src_index entries get that flag from
 		 * mark_new_skip_worktree()). Propagate it from the index
