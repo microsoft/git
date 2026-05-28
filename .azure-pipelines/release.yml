@@ -193,6 +193,8 @@ extends:
                 CARGO_HOME: $(Build.SourcesDirectory)\.azure-pipelines\cargo
               templateContext:
                 sdl:
+                  suppression:
+                    suppressionFile: $(Build.SourcesDirectory)/.azure-pipelines/sdl/${{ dim.id }}/.gdnsuppress
                   binskim:
                     # Direct binskim to analyze the built product binaries rather
                     # than the installer/7z outputs. Binskim cannot crack open the
