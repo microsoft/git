@@ -237,9 +237,9 @@ static bool odb_files_dir_is_usable(struct odb_source_files *files,
 
 	/* Detect cases where alternate disappeared */
 	if (!is_directory(path)) {
-		error(_("object directory %s does not exist; "
-			"check .git/objects/info/alternates"),
-		      path);
+		warning(_("object directory %s does not exist; "
+			  "check .git/objects/info/alternates"),
+			path);
 		goto out;
 	}
 
@@ -298,8 +298,8 @@ static void parse_alternates(const char *string,
 
 		strbuf_reset(&buf);
 		if (!strbuf_realpath(&buf, pathbuf.buf, 0)) {
-			error(_("unable to normalize alternate object path: %s"),
-			      pathbuf.buf);
+			warning(_("unable to normalize alternate object "
+				  "path: %s"), pathbuf.buf);
 			continue;
 		}
 
