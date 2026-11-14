@@ -128,7 +128,9 @@ core.virtualFilesystem::
 	remove files in the working tree. While the index has
 	sparse-directory entries, `git sparse-checkout` refuses to turn
 	off the sparse index or cone mode. `git sparse-checkout clean`
-	refuses to run under a virtual file system.
+	refuses to run under a virtual file system. A build of Git that
+	supports a sparse index under a virtual file system prints
+	`feature: vfs-sparse-index` in `git version --build-options`.
 	See the "virtual file system" section of linkgit:githooks[5].
 
 core.trustctime::

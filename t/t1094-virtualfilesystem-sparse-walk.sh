@@ -331,6 +331,22 @@ test_expect_success 'stash -u saves only untracked files' '
 	test_cmp expect actual
 '
 
+# "git add -A" must also see only the untracked files inside "out/". If
+# the walk returns the tracked files as new files, then with cone
+# patterns under a virtual file system, "git add -A" reports them as
+# paths outside of the sparse-checkout definition.
+test_expect_success 'add -A reports only untracked files' '
+	test_when_finished "rm -rf repo-add full-add" &&
+	cp -R repo repo-add &&
+	cp -R full full-add &&
+	test_must_fail git -C repo-add add -A --dry-run >actual 2>err-vfs &&
+	test_must_fail git -C full-add \
+		-c sparse.expectFilesOutsideOfPatterns=true \
+		add -A --dry-run >expect 2>err-full &&
+	test_cmp expect actual &&
+	test_cmp err-full err-vfs
+'
+
 test_expect_success 'without a virtual file system, the walk still expands' '
 	run_no_vfs status --porcelain=v1 >actual &&
 	test_grep "found parent dir .out/." trace-no-vfs.txt &&
