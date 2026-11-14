@@ -126,6 +126,15 @@ static void clean_tracked_sparse_directories(struct repository *r)
 	 */
 	if (!r || !r->index || !r->worktree)
 		return;
+
+	/*
+	 * A virtual file system owns the working tree, including the
+	 * directories outside of the sparse-checkout cone. Do not delete
+	 * them.
+	 */
+	if (repo_config_get_virtualfilesystem(the_repository))
+		return;
+
 	if (init_sparse_checkout_patterns(r->index) ||
 	    !r->index->sparse_checkout_patterns->use_cone_patterns)
 		return;
@@ -1000,6 +1009,13 @@ static int sparse_checkout_clean(int argc, const char **argv,
 	argc = parse_options(argc, argv, prefix,
 			     builtin_sparse_checkout_clean_options,
 			     builtin_sparse_checkout_clean_usage, 0);
+
+	/*
+	 * A virtual file system owns the directories outside of the
+	 * sparse-checkout cone. Do not remove them.
+	 */
+	if (repo_config_get_virtualfilesystem(repo))
+		die(_("cannot clean directories under a virtual file system"));
 
 	repo_config_get_bool(repo, "clean.requireforce", &require_force);
 	if (require_force && !force && !dry_run)
