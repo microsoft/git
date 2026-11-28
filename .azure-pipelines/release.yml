@@ -459,6 +459,42 @@ extends:
                       echo "$BUILD_VERSION" \
                         >/usr/src/MINGW-packages/mingw-w64-git/src/git/version
 
+                      (
+                        pkgbuild=/usr/src/MINGW-packages/mingw-w64-git/PKGBUILD
+                        hook='^verify_authenticode_signatures () {$'
+                        test "$(grep -c "$hook" "$pkgbuild")" = 1 || {
+                          echo "Expected one package-check hook" >&2
+                          exit 1
+                        }
+                        sed -i "/$hook/r /dev/stdin" \
+                          "$pkgbuild" <<'DIAGNOSTICS'
+                        /usr/bin/perl -e '
+                          use bytes;
+                          my @names = sort {
+                            length($ENV{$b}) <=> length($ENV{$a}) || $a cmp $b
+                          } keys %ENV;
+                          my $total = 0;
+                          $total += length($_) + length($ENV{$_}) + 2
+                            for @names;
+                          printf "Environment strings: %d entries, %d bytes\n",
+                            scalar(@names), $total;
+                          for my $name (@names[0..9]) {
+                            next unless defined $name;
+                            printf "%s: %d value bytes\n",
+                              $name, length($ENV{$name});
+                          }
+                        ' || :
+                        /usr/bin/xargs --version
+                        printf "%s\n" "GNU limits: original environment"
+                        /usr/bin/xargs --show-limits -r </dev/null || :
+                        printf "%s\n" \
+                          "GNU limits: probe without Cargo-token copy"
+                        /usr/bin/env -u \
+                          CARGO_REGISTRIES_GITCLIENT_DEPENDENCIES_TOKEN \
+                          /usr/bin/xargs --show-limits -r </dev/null || :
+                      DIAGNOSTICS
+                      )
+
                       sh -x /usr/src/build-extra/please.sh build-mingw-w64-git \
                         --only-"$(cpu_arch)" \
                         -o artifacts \
