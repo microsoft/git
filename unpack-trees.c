@@ -2763,7 +2763,8 @@ static int deleted_entry(const struct cache_entry *ce,
 	 * old is the cache_entry that will have the skip-worktree bit set
 	 * which will need to be preserved when the CE_REMOVE entry is added
 	 */
-	if (gvfs_config_is_set(the_repository, GVFS_NO_DELETE_OUTSIDE_SPARSECHECKOUT) &&
+	if (gvfs_config_is_set(unpack_repo(NULL, o),
+			       GVFS_NO_DELETE_OUTSIDE_SPARSECHECKOUT) &&
 		old &&
 		old->ce_flags & CE_SKIP_WORKTREE) {
 		add_entry(o, old, CE_REMOVE, 0);
