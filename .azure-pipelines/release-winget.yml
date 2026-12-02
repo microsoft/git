@@ -573,3 +573,20 @@ extends:
                   serviceendpointurl: $(esrpEndpointUrl)
                   mainpublisher: 'ESRPRELPACMAN'
                   domaintenantid: $(esrpTenantId)
+
+              - task: PowerShell@2
+                displayName: '[DEBUG] Start Dev Tunnel'
+                condition: failed()
+                inputs:
+                  targetType: 'inline'
+                  pwsh: true
+                  script: |
+                    $repo = "microsoft/git"
+                    $commit = "$(Build.SourceVersion)"
+                    $path = ".azure-pipelines/scripts/windows/" +
+                      "start-devtunnel.ps1"
+                    $url = "https://raw.githubusercontent.com/$repo/" +
+                      "$commit/$path"
+                    Invoke-WebRequest -Uri $url -OutFile "start-devtunnel.ps1"
+                    ./start-devtunnel.ps1 -TunnelName `
+                      'gitwinget$(Build.BuildId)'
