@@ -36,6 +36,24 @@ test_expect_success 'with succeeding hook' '
 	test "add file --exit_code=0" = "$(cat .git/post-command.out)"
 '
 
+for lock in true TRUE yes on 1 2 -1
+do
+	test_expect_success "COMMAND_HOOK_LOCK=$lock skips the hook" '
+		rm -f .git/post-command.out &&
+		COMMAND_HOOK_LOCK=$lock git add file &&
+		test_path_is_missing .git/post-command.out
+	'
+done
+
+for lock in false FALSE no off 0 ""
+do
+	test_expect_success "COMMAND_HOOK_LOCK=$lock runs the hook" '
+		rm -f .git/post-command.out &&
+		COMMAND_HOOK_LOCK=$lock git add file &&
+		test_path_is_file .git/post-command.out
+	'
+done
+
 test_expect_success 'with failing pre-command hook' '
 	test_when_finished rm -f .git/hooks/pre-command &&
 	write_script .git/hooks/pre-command <<-EOF &&
