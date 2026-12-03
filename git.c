@@ -9,6 +9,7 @@
 #include "help.h"
 #include "object-file.h"
 #include "pager.h"
+#include "parse.h"
 #include "read-cache-ll.h"
 #include "run-command.h"
 #include "alias.h"
@@ -479,7 +480,6 @@ static int exit_code = -1;
 
 static int run_pre_command_hook(struct repository *r, const char **argv)
 {
-	char *lock;
 	int ret = 0;
 	int gitdir_was_unset = !r->gitdir;
 	struct run_hooks_opt opt = RUN_HOOKS_OPT_INIT;
@@ -489,8 +489,7 @@ static int run_pre_command_hook(struct repository *r, const char **argv)
 	 * the outer command and not when git is called recursively
 	 * or spawns multiple commands (like with the alias command)
 	 */
-	lock = getenv("COMMAND_HOOK_LOCK");
-	if (lock && !strcmp(lock, "true"))
+	if (git_env_bool("COMMAND_HOOK_LOCK", 0))
 		return 0;
 	setenv("COMMAND_HOOK_LOCK", "true", 1);
 
@@ -525,7 +524,6 @@ static int run_pre_command_hook(struct repository *r, const char **argv)
 
 static int run_post_command_hook(struct repository *r)
 {
-	char *lock;
 	int ret = 0;
 	int saved_errno = errno;
 	struct run_hooks_opt opt = RUN_HOOKS_OPT_INIT;
@@ -538,8 +536,7 @@ static int run_post_command_hook(struct repository *r)
 		return 0;
 	run_post_hook = 0;
 
-	lock = getenv("COMMAND_HOOK_LOCK");
-	if (!lock || strcmp(lock, "true"))
+	if (!git_env_bool("COMMAND_HOOK_LOCK", 0))
 		return 0;
 
 	strvec_pushv(&opt.args, sargv.v);
