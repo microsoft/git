@@ -28,6 +28,10 @@ parameters:
     type: string
     default: '-'
     displayName: 'Version override (release publishing is skipped if set)'
+  - name: 'startDevTunnel'
+    type: boolean
+    default: false
+    displayName: 'Start Dev Tunnel on failure'
 
 #
 # 1ES Pipeline Templates do not allow using a matrix strategy so we create
@@ -685,6 +689,19 @@ extends:
                       exit 1
                     }
                   displayName: 'Validate installed version'
+                - ${{ if eq(parameters.startDevTunnel, true) }}:
+                  - task: PowerShell@2
+                    displayName: '[DEBUG] Start Dev Tunnel'
+                    condition: failed()
+                    inputs:
+                      targetType: 'inline'
+                      pwsh: true
+                      script: |
+                        # Windows job names are too long to use in our tunnel
+                        # names so shorten them to just "win_$arch".
+                        $arch = '${{ dim.id }}'.Split('_')[-1]
+                        .azure-pipelines/scripts/windows/start-devtunnel.ps1 `
+                          -TunnelName "$(Build.BuildId)_win_$arch"
 
           #
           # macOS build jobs
@@ -1101,6 +1118,15 @@ extends:
                     git_path="$(command -v git)"
                     test "$(lipo -archs "$git_path")" = $(cc_arch)
                   displayName: 'Validate binary CPU architecture'
+                - ${{ if eq(parameters.startDevTunnel, true) }}:
+                  - task: Bash@3
+                    displayName: '[DEBUG] Start Dev Tunnel'
+                    condition: failed()
+                    inputs:
+                      targetType: 'inline'
+                      script: |
+                        .azure-pipelines/scripts/unix/start-devtunnel.sh \
+                          --tunnel-name "$(Build.BuildId)_${{ dim.id }}"
 
           #
           # Linux build jobs
@@ -1268,6 +1294,15 @@ extends:
                     echo "Actual:   $actual"
                     test "$actual" = "$expect"
                   displayName: 'Validate installed version'
+                - ${{ if eq(parameters.startDevTunnel, true) }}:
+                  - task: Bash@3
+                    displayName: '[DEBUG] Start Dev Tunnel'
+                    condition: failed()
+                    inputs:
+                      targetType: 'inline'
+                      script: |
+                        .azure-pipelines/scripts/unix/start-devtunnel.sh \
+                          --tunnel-name "$(Build.BuildId)_${{ dim.id }}"
 
       - stage: release
         displayName: 'Release'
