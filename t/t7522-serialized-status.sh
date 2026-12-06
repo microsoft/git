@@ -286,7 +286,7 @@ EOF
 	cat >expect.long <<EOF &&
 On branch b
 You have unmerged paths.
-  (fix conflicts and run "git commit")
+  (fix conflicts and run "git merge --continue")
   (use "git merge --abort" to abort the merge)
 
 Unmerged paths:
