@@ -454,8 +454,17 @@ test_expect_success 'fallback when explicit' '
 
 test_expect_success 'deserialize from stdin' '
 	git init -b main stdin_test &&
+	touch stdin_test/tracked &&
+	git -C stdin_test add tracked &&
+	git -C stdin_test status --porcelain=v2 >expect &&
 	git -C stdin_test status --serialize >serialized_status.dat &&
-	cat serialize_status.dat | git -C stdin_test status --deserialize
+	touch stdin_test/new-file &&
+	# A fresh status can update the index and invalidate the cache.
+	git -C stdin_test status --porcelain=v2 --deserialize \
+		<serialized_status.dat >actual &&
+	test_cmp expect actual &&
+	git -C stdin_test status --porcelain=v2 >fresh &&
+	test_grep "^? new-file$" fresh
 '
 
 test_done
