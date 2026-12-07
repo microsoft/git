@@ -1,6 +1,6 @@
 #!/bin/sh
 
-DEF_VER=v2.56.GIT
+DEF_VER=v2.98.0-rc0
 
 # Identify microsoft/git via a distinct version suffix
 DEF_VER=$DEF_VER.vfs.0.0
