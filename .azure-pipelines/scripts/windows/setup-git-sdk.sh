@@ -49,6 +49,10 @@ sdk="$(to_unix_path "$sdk_output")"
 sdk_bare="$bootstrap/sdk-bare.git"
 bootstrap_be="$bootstrap/build-extra-bootstrap"
 
+# Git's UPX filter runs `bash` from Git's own `sh`. Use the Git in the
+# copy that provides `bash.exe` so both shells load the same MSYS runtime.
+export PATH="$(to_unix_path "$AGENT_TEMPDIRECTORY")/git/cmd:$PATH"
+
 git init --bare "$sdk_bare"
 git --git-dir="$sdk_bare" remote add origin "https://github.com/$sdk_repo"
 git --git-dir="$sdk_bare" config remote.origin.promisor true
