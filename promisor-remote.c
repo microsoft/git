@@ -1,7 +1,9 @@
 #define USE_THE_REPOSITORY_VARIABLE
 
 #include "git-compat-util.h"
+#include "environment.h"
 #include "gettext.h"
+#include "gvfs-helper-client.h"
 #include "hex.h"
 #include "odb.h"
 #include "promisor-remote.h"
@@ -215,7 +217,7 @@ struct promisor_remote *repo_promisor_remote_find(struct repository *r,
 
 int repo_has_promisor_remote(struct repository *r)
 {
-	return !!repo_promisor_remote_find(r, NULL);
+	return core_use_gvfs_helper || !!repo_promisor_remote_find(r, NULL);
 }
 
 int repo_has_accepted_promisor_remote(struct repository *r)
@@ -364,6 +366,15 @@ void promisor_remote_get_direct(struct repository *repo,
 
 	if (oid_nr == 0)
 		return;
+	if (core_use_gvfs_helper) {
+		enum gh_client__created ghc = GHC__CREATED__NOTHING;
+
+		trace2_data_intmax("bug", the_repository, "fetch_objects/gvfs-helper", oid_nr);
+		gh_client__queue_oid_array(oids, oid_nr);
+		if (!gh_client__drain_queue(&ghc))
+			return;
+		die(_("failed to fetch missing objects from the remote"));
+	}
 
 	if (!lazy_fetch_objects(repo, &remaining_oids, &remaining_nr, &to_free)) {
 		for (int i = 0; i < remaining_nr; i++) {
