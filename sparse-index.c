@@ -519,6 +519,17 @@ void ensure_correct_sparsity(struct index_state *istate)
 					      "sparse index not allowed");
 }
 
+int index_has_sparse_directories(struct index_state *istate)
+{
+	if (istate->sparse_index == INDEX_EXPANDED)
+		return 0;
+
+	for (unsigned int i = 0; i < istate->cache_nr; i++)
+		if (S_ISSPARSEDIR(istate->cache[i]->ce_mode))
+			return 1;
+	return 0;
+}
+
 struct path_found_data {
 	/**
 	 * The path stored in 'dir', if non-empty, corresponds to the most-
