@@ -22,6 +22,8 @@
 #include "string-list.h"
 #include "remote.h"
 #include "transport.h"
+#include "gvfs.h"
+#include "gvfs-helper-client.h"
 #include "run-command.h"
 #include "parse-options.h"
 #include "sigchain.h"
@@ -42,6 +44,7 @@
 #include "trace.h"
 #include "trace2.h"
 #include "bundle-uri.h"
+#include "gvfs.h"
 
 #define FORCED_UPDATES_DELAY_WARNING_IN_MS (10 * 1000)
 
@@ -577,7 +580,7 @@ static struct ref *get_ref_map(struct remote *remote,
 		if (remote &&
 		    (remote->fetch.nr ||
 		     /* Note: has_merge implies non-NULL branch->remote_name */
-		     (has_merge && !strcmp(branch->remote_name, remote->name)))) {
+		     (has_merge && branch && !strcmp(branch->remote_name, remote->name)))) {
 			for (i = 0; i < remote->fetch.nr; i++) {
 				get_fetch_map(remote_refs, &remote->fetch.items[i], &tail, 0);
 				if (remote->fetch.items[i].dst &&
@@ -595,6 +598,7 @@ static struct ref *get_ref_map(struct remote *remote,
 			 * Note: has_merge implies non-NULL branch->remote_name
 			 */
 			if (has_merge &&
+			    branch &&
 			    !strcmp(branch->remote_name, remote->name))
 				add_merge_config(&ref_map, remote_refs, branch, &tail);
 		} else if (!prefetch) {
@@ -1259,6 +1263,13 @@ static int store_updated_refs(struct display_state *display_state,
 
 		opt.exclude_hidden_refs_section = "fetch";
 		rm = ref_map;
+
+		/*
+		 * Before checking connectivity, be really sure we have the
+		 * latest pack-files loaded into memory.
+		 */
+		odb_reprepare(the_repository->objects);
+
 		if (check_connected(the_repository, iterate_ref_map,
 				    &rm, &opt)) {
 			rc = error(_("%s did not send all necessary objects"),
@@ -1400,6 +1411,7 @@ static int check_exist_and_connected(struct ref *ref_map)
 {
 	struct ref *rm = ref_map;
 	struct check_connected_options opt = CHECK_CONNECTED_INIT;
+	enum odb_has_object_flags flags = ODB_HAS_OBJECT_RECHECK_PACKED;
 	struct ref *r;
 
 	/*
@@ -1419,14 +1431,17 @@ static int check_exist_and_connected(struct ref *ref_map)
 	if (refetch)
 		return -1;
 
-
 	/*
 	 * check_connected() allows objects to merely be promised, but
-	 * we need all direct targets to exist.
+	 * we need all direct targets to exist. A virtualized object store
+	 * may need to fetch those targets through its object providers.
 	 */
+	if (gvfs_virtualize_objects(the_repository))
+		flags |= ODB_HAS_OBJECT_FETCH_PROMISOR;
+
 	for (r = rm; r; r = r->next) {
 		if (!odb_has_object(the_repository->objects, &r->old_oid,
-				    ODB_HAS_OBJECT_RECHECK_PACKED))
+				    flags))
 			return -1;
 	}
 
@@ -2564,7 +2579,7 @@ static int fetch_one(struct remote *remote, int argc, const char **argv,
 int cmd_fetch(int argc,
 	      const char **argv,
 	      const char *prefix,
-	      struct repository *repo UNUSED)
+	      struct repository *repo)
 {
 	struct fetch_config config = {
 		.display_format = DISPLAY_FORMAT_FULL,
@@ -2847,6 +2862,9 @@ int cmd_fetch(int argc,
 		}
 	}
 	string_list_remove_duplicates(&list, 0);
+
+	if (gvfs_config_is_set(repo, GVFS_PREFETCH_DURING_FETCH))
+		gh_client__prefetch(0, NULL);
 
 	if (negotiate_only) {
 		struct oidset acked_commits = OIDSET_INIT;
