@@ -122,7 +122,12 @@ core.virtualFilesystem::
 	the cone patterns decide which directories collapse into
 	sparse-directory entries in the index. Git does not check the
 	working tree for a path inside such a directory, even when the
-	virtual file system lists the path. `git sparse-checkout clean`
+	virtual file system lists the path. In this mode, when
+	`git sparse-checkout set`, `add`, `reapply`, or `disable` applies
+	the patterns, Git changes only the index. It does not check out or
+	remove files in the working tree. While the index has
+	sparse-directory entries, `git sparse-checkout` refuses to turn
+	off the sparse index or cone mode. `git sparse-checkout clean`
 	refuses to run under a virtual file system.
 	See the "virtual file system" section of linkgit:githooks[5].
 
