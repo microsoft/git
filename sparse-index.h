@@ -18,6 +18,13 @@ void ensure_correct_sparsity(struct index_state *istate);
 void clear_skip_worktree_from_present_files(struct index_state *istate);
 
 /*
+ * Return 1 if 'istate' has at least one sparse-directory entry. An index
+ * that was collapsed can still have none, when every directory is inside
+ * the sparse-checkout cone.
+ */
+int index_has_sparse_directories(struct index_state *istate);
+
+/*
  * Some places in the codebase expect to search for a specific path.
  * This path might be outside of the sparse-checkout definition, in
  * which case a sparse-index may not contain a path for that index.
