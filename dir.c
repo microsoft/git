@@ -1004,8 +1004,26 @@ static int read_skip_worktree_file_from_index(struct index_state *istate,
 					      struct oid_stat *oid_stat)
 {
 	int pos, len;
+	struct cache_entry *sparse_dir;
 
 	len = strlen(path);
+
+	/*
+	 * Everything inside a sparse-directory entry has the skip-worktree
+	 * bit, so read the blob from the tree of that entry. Compare with
+	 * case, as index_name_pos() does.
+	 */
+	sparse_dir = vfs_sparse_dir_containing(istate, path, len, 0);
+	if (sparse_dir) {
+		struct object_id oid;
+		unsigned short mode;
+
+		if (sparse_dir_get_tree_entry(istate, sparse_dir, path, len, 0,
+					      &oid, &mode))
+			return -1;
+		return do_read_blob(&oid, oid_stat, size_out, data_out);
+	}
+
 	pos = index_name_pos(istate, path, len);
 	if (pos < 0)
 		return -1;
@@ -1252,6 +1270,8 @@ static int add_patterns(const char *fname, const char *base, int baselen,
 			    !match_stat_data_racy(istate, &oid_stat->stat, &st))
 				; /* no content change, oid_stat->oid still good */
 			else if (istate &&
+				 !vfs_sparse_dir_containing(istate, fname,
+							    strlen(fname), 0) &&
 				 (pos = index_name_pos(istate, fname, strlen(fname))) >= 0 &&
 				 !ce_stage(istate->cache[pos]) &&
 				 ce_uptodate(istate->cache[pos]) &&
@@ -1935,11 +1955,35 @@ static struct dir_entry *dir_entry_new(const char *pathname, int len)
 	return ent;
 }
 
+/*
+ * Return 1 if the index tracks the file 'path'. Under
+ * core.virtualFileSystem, also look in the tree of a sparse-directory
+ * entry that contains 'path', because the name hash has no entries for
+ * the files inside it.
+ */
+static int index_tracks_file(struct index_state *istate,
+			     const char *path, int len)
+{
+	int icase = repo_ignore_case(the_repository);
+	struct cache_entry *sparse_dir;
+	struct object_id oid;
+	unsigned short mode;
+
+	if (index_file_exists(istate, path, len, icase))
+		return 1;
+	sparse_dir = vfs_sparse_dir_containing(istate, path, len, icase);
+	if (!sparse_dir ||
+	    sparse_dir_get_tree_entry(istate, sparse_dir, path, len, icase,
+				      &oid, &mode))
+		return 0;
+	return !S_ISDIR(mode);
+}
+
 static struct dir_entry *dir_add_name(struct dir_struct *dir,
 				      struct index_state *istate,
 				      const char *pathname, int len)
 {
-	if (index_file_exists(istate, pathname, len, repo_ignore_case(the_repository)))
+	if (index_tracks_file(istate, pathname, len))
 		return NULL;
 
 	ALLOC_GROW(dir->entries, dir->nr+1, dir->internal.alloc);
@@ -1994,6 +2038,29 @@ static enum exist_status directory_exists_in_index(struct index_state *istate,
 						   const char *dirname, int len)
 {
 	int pos;
+	struct cache_entry *sparse_dir;
+
+	/*
+	 * The name hash does not contain the directories inside a
+	 * sparse-directory entry, so look in its tree before the
+	 * case-insensitive lookup below.
+	 */
+	sparse_dir = vfs_sparse_dir_containing(
+		istate, dirname, len, repo_ignore_case(the_repository));
+	if (sparse_dir) {
+		struct object_id oid;
+		unsigned short mode;
+
+		if (sparse_dir_get_tree_entry(istate, sparse_dir, dirname, len,
+					      repo_ignore_case(the_repository),
+					      &oid, &mode))
+			return index_nonexistent;
+		if (S_ISDIR(mode))
+			return index_directory;
+		if (S_ISGITLINK(mode))
+			return index_gitdir;
+		return index_nonexistent;
+	}
 
 	if (repo_ignore_case(the_repository))
 		return directory_exists_in_index_icase(istate, dirname, len);
@@ -2400,6 +2467,14 @@ static int get_index_dtype(struct index_state *istate,
 		return DT_REG;
 	}
 
+	/*
+	 * A sparse-directory entry contains this path, so the index has no
+	 * entries below it to scan. Return DT_UNKNOWN and let the caller
+	 * use lstat(), instead of an expansion of the whole index.
+	 */
+	if (vfs_sparse_dir_containing(istate, path, len, 0))
+		return DT_UNKNOWN;
+
 	/* Try to look it up as a directory */
 	pos = index_name_pos(istate, path, len);
 	if (pos >= 0)
@@ -2534,8 +2609,7 @@ static enum path_treatment treat_path(struct dir_struct *dir,
 	dtype = resolve_dtype(cdir->d_type, istate, path->buf, path->len);
 
 	/* Always exclude indexed files */
-	has_path_in_index = !!index_file_exists(istate, path->buf, path->len,
-						repo_ignore_case(the_repository));
+	has_path_in_index = index_tracks_file(istate, path->buf, path->len);
 	if (dtype != DT_DIR && has_path_in_index)
 		return path_none;
 	if (is_excluded_from_virtualfilesystem(path->buf, path->len, dtype) > 0)
