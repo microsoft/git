@@ -3,6 +3,7 @@
 
 #include "builtin.h"
 #include "abspath.h"
+#include "advice.h"
 #include "config.h"
 #include "dir.h"
 #include "environment.h"
@@ -126,6 +127,15 @@ static void clean_tracked_sparse_directories(struct repository *r)
 	 */
 	if (!r || !r->index || !r->worktree)
 		return;
+
+	/*
+	 * A virtual file system owns the working tree, including the
+	 * directories outside of the sparse-checkout cone. Do not delete
+	 * them.
+	 */
+	if (repo_config_get_virtualfilesystem(the_repository))
+		return;
+
 	if (init_sparse_checkout_patterns(r->index) ||
 	    !r->index->sparse_checkout_patterns->use_cone_patterns)
 		return;
@@ -428,6 +438,23 @@ static int update_modes(struct repository *repo, int *cone_mode, int *sparse_ind
 {
 	int mode, record_mode;
 	struct repo_config_values *cfg = repo_config_values(the_repository);
+
+	/*
+	 * Under a virtual file system, the hook did not see the paths
+	 * inside a sparse directory, so their skip-worktree bits can be
+	 * wrong. Turning off the sparse index or cone mode would expand
+	 * these directories and check out such a path. Refuse this
+	 * before any configuration changes.
+	 */
+	if ((!*sparse_index || !*cone_mode) &&
+	    repo_config_get_virtualfilesystem(repo) &&
+	    index_has_sparse_directories(repo->index)) {
+		error(_("cannot turn off the sparse index or cone mode while "
+			"the index has sparse directories"));
+		advise(_("Add all directories to the sparse-checkout cone and "
+			 "run 'git sparse-checkout reapply' first."));
+		return 1;
+	}
 
 	/* Determine if we need to record the mode; ensure sparse checkout on */
 	record_mode = (*cone_mode != -1) || !cfg->apply_sparse_checkout;
@@ -1000,6 +1027,13 @@ static int sparse_checkout_clean(int argc, const char **argv,
 	argc = parse_options(argc, argv, prefix,
 			     builtin_sparse_checkout_clean_options,
 			     builtin_sparse_checkout_clean_usage, 0);
+
+	/*
+	 * A virtual file system owns the directories outside of the
+	 * sparse-checkout cone. Do not remove them.
+	 */
+	if (repo_config_get_virtualfilesystem(repo))
+		die(_("cannot clean directories under a virtual file system"));
 
 	repo_config_get_bool(repo, "clean.requireforce", &require_force);
 	if (require_force && !force && !dry_run)
