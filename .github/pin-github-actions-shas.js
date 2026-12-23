@@ -84,13 +84,85 @@ function substitute({ file, text, parts, actionRefs }, pins) {
 	return updated === text ? null : [file, updated];
 }
 
+function resolveConflicts() {
+	const diff = git('diff', '--cc', '--no-color', '--');
+	const patch = diff
+		// Turn the combined diff header into a plain diff header
+		.replace(/^diff --cc (.*)$/gm, 'diff --git a/$1 b/$1')
+		.replace(/\nindex .*\n/g, '\n') // simply drop `index` lines
+		// Turn the combined hunk header into a reverse plain hunk header
+		.replace(/^@@@ -\d+(?:,\d+) -(\d+(?:,\d+)) \+(\d+(?:,\d+)) @@@(.*)/gm
+			"@@ -$2 +$1 @@$3")
+		.split(/((?:^|\n)diff --git .*\n--- .*\n\+\+\+ .*\n)/g)
+		.map(
+			(e, i) => i & 1 ? e : e
+				// All lines in the hunks start with two marker columns for
+				// combined diffs of two parents
+				.split(/^(@@.*)/gm)
+				.map(
+					(e, i) => i & 1 ? e : e
+					// split the hunks by the merge conflict markers
+					.split(/^(\+\+[=<>]{7}(?: .*)?)$/m)
+					.reduce(
+						(a, e) => {
+						switch (a.c++ % 6) {
+							case 0:
+								// outside of merge conflict markers
+								a.o.push(
+									e.replace(/\n( -|- ).*/g, '') // the pre-image outside the conflicts were replaced already
+										.replace(/^[ +]{2}/gm, " ")
+								)
+								break
+							case 1: case 3: case 5:
+								// merge conflict marker
+								a.o.push(e.replace(/^\+\+/gm, "-"))
+								break
+							case 2:
+								// between conflict markers: "ours"
+								a.o.push(
+									e.replace(/^ \+/gm, " ")
+										.replace(
+											 /^ ((\s*(?:-\s+)?uses: )([^@]+)@([0-9a-f]{40,64} # )?(v\d+|main|master))$/gm,
+											 (_, line, uses, name, sha, version) =>
+												 `-${line}\n+${uses}${name}@${resolveActionSHA(name, version)} # ${version}`
+										)
+								)
+								a.pre = e.replace(/^ \+/gm, " ").replace(/^ ((\s*(?:-\s+)?uses: )([^@]+)).*$/gm, "$1@something")
+								break
+							default:
+								// between conflict markers: "theirs"
+								e.post = e.replace(/^ \+/gm, " ").replace(/^ ((\s*(?:-\s+)?uses: )([^@]+)).*$/gm, "$1@something")
+								if (e.pre !== e.post) throw new Error(`Unexpected difference:\n${a.pre}\n===\n${a.post}`)
+								a.o.push(e.replace(/^\+ /gm, "-"))
+								break
+							}
+							return a
+						}, { o: [], c: 0 }
+					).o.join("")
+				).join("")
+				// drop empty hunks
+				.split(/^(?=@@)/gm)
+				.filter(e => !/^@.*\n( .*\n)*$/.test(e))
+				.join("")
+		).join("")
+	execFileSync('git', ['apply', '-'], {
+		input: patch, stdio: ['pipe', 'pipe', 'pipe']
+	});
+}
+
 try {
 	process.chdir(git('rev-parse', '--show-toplevel'));
+	if (git('status', '--porcelain', '--untracked-files=no',
+		'--', '.github/workflows')) {
+		if (git('ls-files', '-u')) {
+			resolveConflicts()
+			console.log(git('commit', '--no-edit', '-a', '--'))
+			process.exit(0)
+		}
+		throw new Error('Workflow files have uncommitted changes');
+	}
 	const files = git('ls-files', '-z', '--', '.github/workflows')
 		.split('\0').filter(file => /\.ya?ml$/.test(file));
-	if (git('status', '--porcelain', '--untracked-files=no',
-		'--', '.github/workflows'))
-		throw new Error('Workflow files have uncommitted changes');
 	const workflows = files.map(readWorkflow);
 	const actionRefs = workflows.flatMap(workflow => workflow.actionRefs);
 	const uniquePins = new Map(actionRefs.map(actionRef =>
