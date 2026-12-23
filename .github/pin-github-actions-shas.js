@@ -91,7 +91,7 @@ function resolveConflicts() {
 		.replace(/^diff --cc (.*)$/gm, 'diff --git a/$1 b/$1')
 		.replace(/\nindex .*\n/g, '\n') // simply drop `index` lines
 		// Turn the combined hunk header into a reverse plain hunk header
-		.replace(/^@@@ -\d+(?:,\d+) -(\d+(?:,\d+)) \+(\d+(?:,\d+)) @@@(.*)/gm
+		.replace(/^@@@ -\d+(?:,\d+) -(\d+(?:,\d+)) \+(\d+(?:,\d+)) @@@(.*)/gm,
 			"@@ -$2 +$1 @@$3")
 		.split(/((?:^|\n)diff --git .*\n--- .*\n\+\+\+ .*\n)/g)
 		.map(
@@ -131,8 +131,8 @@ function resolveConflicts() {
 								break
 							default:
 								// between conflict markers: "theirs"
-								e.post = e.replace(/^ \+/gm, " ").replace(/^ ((\s*(?:-\s+)?uses: )([^@]+)).*$/gm, "$1@something")
-								if (e.pre !== e.post) throw new Error(`Unexpected difference:\n${a.pre}\n===\n${a.post}`)
+								a.post = e.replace(/^\+ /gm, " ").replace(/^ ((\s*(?:-\s+)?uses: )([^@]+)).*$/gm, "$1@something")
+								if (a.pre !== a.post) throw new Error(`Unexpected difference:\n${a.pre}\n===\n${a.post}`)
 								a.o.push(e.replace(/^\+ /gm, "-"))
 								break
 							}
@@ -145,6 +145,7 @@ function resolveConflicts() {
 				.filter(e => !/^@.*\n( .*\n)*$/.test(e))
 				.join("")
 		).join("")
+		  .replace(/[^\n]$/, "$&\n")
 	execFileSync('git', ['apply', '-'], {
 		input: patch, stdio: ['pipe', 'pipe', 'pipe']
 	});
