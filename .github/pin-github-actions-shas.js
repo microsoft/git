@@ -25,39 +25,16 @@ const isSHA = value => /^[0-9a-f]{40}$/i.test(value);
 const uses = /^( *-? *uses: *)(["']?)([\w./-]+)@([^ \t"'\r\n]+)\2([^\r\n]*)/gm;
 const useLine = new RegExp(uses.source);
 
-function findOriginalActionRef(file, actionName, workflowHistory) {
-	for (const patch of workflowHistory.split('\0')) {
-		const removed = patch.replace(/^-/gm, '');
-		const versions = [...removed.matchAll(uses)]
-			.filter(use => use[3] === actionName &&
-				!isSHA(use[4]))
-			.map(use => use[4]);
-		if (!versions.length)
-			continue;
-		const [version] = versions;
-		if (versions.some(candidate => candidate !== version))
-			throw new Error('Ambiguous Action ref: ' +
-				`${file}, ${actionName}`);
-		return version;
-	}
-	throw new Error(`Cannot recover Action ref: ${file}, ${actionName}`);
-}
-
 function readWorkflow(file) {
 	const text = fs.readFileSync(file, 'utf8');
 	const parts = text.split(/(^ *-? *uses:[^\r\n]*)/m);
 	const matches = parts.map(part => part.match(useLine))
 		.filter(use => use && !use[3].startsWith('./'));
-	const workflowHistory = matches.some(use => isSHA(use[4]))
-		? git('log', '--follow', '-p', '-U0',
-			'-Guses:.*@', '--no-ext-diff', '--no-textconv',
-			'--format=%x00', '--', file)
-		: '';
 	const actionRefs = matches.map(use => {
 		const actionName = use[3];
+		// A pinned line records the ref it tracks in its note
 		const version = isSHA(use[4]) ?
-			findOriginalActionRef(
-				file, actionName, workflowHistory) :
+			use[5].trim().replace(/^#\s*/, '').split(';')[0] :
 			use[4];
 		const actionRepo = actionName.split('/').slice(0, 2).join('/');
 		return {
@@ -73,12 +50,15 @@ function resolveActionSHA(actionName, version) {
 	const actionTagRef = `refs/tags/${version}`;
 	const output = git('ls-remote', '--quiet',
 		`https://github.com/${actionRepo}`,
-		actionTagRef, `${actionTagRef}^{}`, `refs/heads/${version}`);
+		actionTagRef, `${actionTagRef}^{}`, `refs/heads/${version}`,
+		'refs/heads/main', 'refs/heads/master');
 	const actionRepoRefs = Object.fromEntries(output.split('\n')
 		.map(line => line.split('\t').reverse()));
 	const sha = actionRepoRefs[`${actionTagRef}^{}`] ||
 		actionRepoRefs[actionTagRef] ||
-		actionRepoRefs[`refs/heads/${version}`];
+		actionRepoRefs[`refs/heads/${version}`] ||
+		actionRepoRefs['refs/heads/main'] ||
+		actionRepoRefs['refs/heads/master'];
 	if (!sha || !isSHA(sha))
 		throw new Error('Cannot resolve Action ref: ' +
 			`${actionName}@${version}`);
