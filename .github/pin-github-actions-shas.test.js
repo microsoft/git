@@ -56,6 +56,11 @@ jobs:
 		.replace(/@v1'/, `@${v1}' # v1`)
 		.replace('@v2', `@${first} # v2`)
 		.replace('@master', `@${second} # master`);
+	// Every pin records `ref` and points at `sha`
+	const pinnedTo = (ref, sha) => workflow
+		.replace(/@v1'/, `@${sha}' # ${ref}`)
+		.replace('@v2', `@${sha} # ${ref}`)
+		.replace('@master', `@${sha} # ${ref}`);
 	git('branch', 'master');
 	git('branch', 'v1');
 	git('config', `url.${pathToFileURL(directory).href}.insteadOf`,
@@ -70,16 +75,19 @@ jobs:
 	assert.equal(read(), pinned(first));
 	assert.match(git('log', '-1', '--format=%B'),
 		/Signed-off-by: Pin Test <pins@example.com>/);
-	write(read().replace(/# v[12]/g, '# v0.0.0'));
+	const relabel = text => text.replace(/ # (?:v\d+|master)/g, ' # v0.0.0');
+	write(relabel(read()));
+	fs.writeFileSync(another, relabel(fs.readFileSync(another, 'utf8')));
 	git('commit', '-qm', 'Release labels', '--', '.github/workflows');
 	git('tag', '-f', 'v1', second);
 	const beforeRefresh = git('rev-parse', 'HEAD');
 	run();
 	assert.equal(git('log', '-1', '--format=%s'), expectedSubject);
 	assert.equal(git('rev-parse', 'HEAD^'), beforeRefresh);
-	assert.equal(read(), pinned(second));
+	// `v0.0.0` names no tag, so the ref falls back to `master`
+	assert.equal(read(), pinnedTo('v0.0.0', second));
 	assert.equal(fs.readFileSync(another, 'utf8'),
-		pinned(first).replace('# v1', '# v2'));
+		pinnedTo('v0.0.0', second));
 	const head = git('rev-parse', 'HEAD');
 	run();
 	assert.equal(git('rev-parse', 'HEAD'), head);
