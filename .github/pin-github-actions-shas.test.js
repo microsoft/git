@@ -94,3 +94,59 @@ jobs:
 	assert.equal(git('diff', '--cached', '--name-only'), 'unrelated');
 	assert.equal(git('show', 'HEAD:unrelated'), 'original');
 });
+
+test('merge conflicts keep the newer pin at its full SHA', t => {
+	const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'pin test-'));
+	t.after(() => fs.rmSync(directory, { recursive: true }));
+	const env = Object.fromEntries(Object.entries(process.env)
+		.filter(([key]) => !/^GIT_/i.test(key)));
+	env.GIT_CONFIG_NOSYSTEM = '1';
+	env.GIT_CONFIG_GLOBAL = os.devNull;
+	const git = (...args) => execFileSync('git', args, {
+		cwd: directory, env, encoding: 'utf8',
+		stdio: ['ignore', 'pipe', 'pipe']
+	}).trim();
+	git('init', '-q', '--initial-branch=main', '--object-format=sha1');
+	git('config', 'user.name', 'Pin Test');
+	git('config', 'user.email', 'pins@example.com');
+	const workflows = path.join(directory, '.github/workflows');
+	fs.mkdirSync(workflows, { recursive: true });
+	const file = path.join(workflows, 'main.yml');
+	const read = () => fs.readFileSync(file, 'utf8');
+	const run = () => execFileSync(process.execPath,
+		[path.join(__dirname, 'pin-github-actions-shas.js')],
+		{ cwd: directory, env, stdio: ['ignore', 'pipe', 'pipe'] });
+	const workflow = ref => `on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: example/action@${ref}
+`;
+	fs.writeFileSync(file, workflow('v1'));
+	git('add', '--', '.github/workflows');
+	git('commit', '-qm', 'Upstream workflows');
+	const v1 = git('rev-parse', 'HEAD');
+	git('tag', 'v1');
+	git('tag', '-am', 'Annotated version', 'v2');
+	git('commit', '--allow-empty', '-qm', 'Release v2');
+	const v2 = git('rev-parse', 'HEAD');
+	git('branch', 'v1', v1);
+	git('branch', 'v2', v2);
+	git('config', `url.${pathToFileURL(directory).href}.insteadOf`,
+		'https://github.com/example/action');
+	git('checkout', '-qb', 'older');
+	fs.writeFileSync(file, workflow(v1));
+	git('commit', '-qam', 'Pin to v1');
+	git('checkout', 'main');
+	fs.writeFileSync(file, workflow(v2));
+	git('commit', '-qam', 'Bump v2');
+	assert.throws(() => execFileSync('git', ['merge', '--no-edit', 'older'],
+		{ cwd: directory, env, stdio: ['ignore', 'pipe', 'pipe'] }));
+	assert.match(git('ls-files', '-u'), /main\.yml/);
+	run();
+	assert.equal(read(), workflow(v2));
+	assert.match(git('log', '-1', '--format=%P'),
+		/^[0-9a-f]+ [0-9a-f]+$/);
+	assert.equal(git('status', '--porcelain'), '');
+});
